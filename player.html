@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fliix Player</title>
+  <script src="https://cdn.jsdelivr.net/npm/webtorrent@latest/webtorrent.min.js"></script>
+  <style>
+    body{margin:0;background:#000;color:#fff;font-family:Arial;text-align:center;padding:20px}
+    h1{font-size:24px;margin:10px}#player{width:100%;max-width:1000px;background:#000}
+    .streams{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:20px}
+    .btn{padding:15px;background:#111;border:2px solid #444;border-radius:8px;min-width:300px;cursor:pointer;color:#fff}
+    .btn:hover{background:#222;border-color:#0ff}.best{border-color:#0f0;background:#020}
+    .progress,.loading{font-size:18px;margin:20px;color:#0f0}.error{color:#f66}
+    .close{position:fixed;top:10px;right:20px;font-size:40px;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div class="close" onclick="window.close()">×</div>
+  <h1 id="t">Carregando...</h1>
+  <video id="player" controls autoplay></video>
+  <div id="loading" class="loading">Buscando streams dublados PT-BR...</div>
+  <div id="streams" class="streams"></div>
+  <div id="progress" class="progress"></div>
+
+  <script>
+    const p = new URLSearchParams(location.search);
+    const type = p.get('type') || 'movie';
+    const id = p.get('id') || '';
+    const title = decodeURIComponent(p.get('title') || 'Filme');
+    document.getElementById('t').textContent = title;
+
+    // TORRENTIO BRAZUCA OFICIAL (ESTÁVEL, SEM 404, SEM PROXY)
+    const ADDON_URL = 'https://torrentio.strem.fun/brazuca/stream';
+
+    async function load() {
+      if (!id) return document.getElementById('loading').innerHTML = '<span class="error">ID faltando</span>';
+      try {
+        const r = await fetch(ADDON_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type, id, extra: [] })
+        });
+        const d = await r.json();
+        if (!d.streams || d.streams.length === 0) {
+          document.getElementById('loading').innerHTML = '<span class="error">Nenhum torrent ainda (filme muito novo)</span>';
+          return;
+        }
+        document.getElementById('loading').style.display = 'none';
+        show(d.streams);
+      } catch (e) {
+        document.getElementById('loading').innerHTML = '<span class="error">Erro de rede. Recarregue.</span>';
+      }
+    }
+
+    function show(s) {
+      s.sort((a,b) => (b.title||'').toLowerCase().includes('dublad') - (a.title||'').toLowerCase().includes('dublad'));
+      s.forEach((st,i) => {
+        const b = document.createElement('button');
+        b.className = 'btn' + (i===0?' best':'');
+        b.innerHTML = (st.title||'Stream').replace(/\n/g,'<br>').replace(/dublad|dual|pt.br/gi,'<b style="color:#0f0">$&</b>');
+        b.onclick = () => play(st.url);
+        document.getElementById('streams').appendChild(b);
+      });
+      if (s[0]?.url) setTimeout(() => play(s[0].url), 1000);
+    }
+
+    function play(m) {
+      if (window.c) window.c.destroy();
+      document.getElementById('progress').textContent = 'Conectando...';
+      document.getElementById('streams').innerHTML = '';
+      window.c = new WebTorrent();
+      c.add(m, t => {
+        const f = t.files.find(x => /\.(mp4|mkv|webm)$/i.test(x.name)) || t.files[0];
+        f.renderTo('#player', { autoplay: true });
+        setInterval(() => {
+          document.getElementById('progress').innerHTML = `↓ ${(t.downloadSpeed/1024/1024).toFixed(1)} MB/s • Peers: ${t.numPeers}`;
+        }, 1000);
+      });
+    }
+
+    load();
+  </script>
+</body>
+</html>
